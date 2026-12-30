@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<title>Каталог авто</title>
+<style>
+body{font-family:sans-serif;margin:0;padding:10px;background:#f4f4f4}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+select,input{padding:8px;font-size:15px;border:1px solid #ccc;border-radius:8px}
+.card{background:#fff;border-radius:12px;margin-bottom:12px;overflow:hidden;cursor:pointer}
+.card img{width:100%;height:200px;object-fit:cover;display:block}
+.info{padding:10px}
+.price{font-size:20px;font-weight:bold}
+.gallery img{width:100%;margin-bottom:6px;border-radius:8px}
+#detail{display:none;background:#fff;padding:10px;border-radius:12px}
+</style>
+</head>
+<body>
+<div id="list">
+<div class="filters">
+<select id="fMarka"><option value="">Всі марки</option></select>
+<select id="fFuel"><option value="">Будь-яке пальне</option></select>
+<select id="fGear"><option value="">Будь-яка коробка</option></select>
+<input id="fPrice" type="number" placeholder="Ціна до, $`">
+</div>
+<div id="cars"></div>
+</div>
+<div id="detail"></div>
+
+<script>
+// ВСТАВ СЮДИ посилання на опубліковану CSV-таблицю
+const CSV_URL = "https://docs.google.com/spreadsheets/d/1RiFXXtEI7Lo_h1ReJUKd4R6-3KwC0Zh45Hiot4ZbSpY/gviz/tq?tqx=out:csv
+";
+
+const tg = window.Telegram.WebApp; tg.expand();
+let cars = [];
+
+function parseCSV(t){
+const rows=[];let row=[],cur="",q=false;
+for(let i=0;i<t.length;i++){
+const c=t[i];
+if(q){ if(c=='"'){ if(t[i+1]'"'){cur+='"';i++} else q=false } else cur+=c }
+else if(c'"') q=true;
+else if(c==','){row.push(cur);cur=""}
+else if(c=='\n'){row.push(cur);rows.push(row);row=[];cur=""}
+else if(c!='\r') cur+=c;
+}
+if(cur||row.length){row.push(cur);rows.push(row)}
+return rows;
+}
+
+// Порядок колонок: 0 джерело, 1 марка, 2 модель, 3 об'єм, 4 рік, 5 пробіг,
+// 6 ціна грн, 7 ціна `$, 8 фото (через кому), 9 паливо, 10 коробка, 11 привід
+fetch(CSV_URL).then(r=>r.text()).then(t=>{
+cars = parseCSV(t).slice(1).filter(r=>r[1]).map(r=>({
+marka:r[1].trim(), model:r[2], vol:r[3], year:r[4], km:r[5],
+uah:r[6], usd:parseFloat(String(r[7]).replace(/[^\d.]/g,''))||0,
+photos:(r[8]||"").split(",").map(s=>s.trim()).filter(Boolean),
+fuel:(r[9]||"").trim(), gear:(r[10]||"").trim(), drive:r[11]
+}));
+fill("fMarka","marka"); fill("fFuel","fuel"); fill("fGear","gear");
+render();
+});
+
+function fill(id,key){
+const s=document.getElementById(id);
+[...new Set(cars.map(c=>c[key]).filter(Boolean))].sort()
+.forEach(v=>s.add(new Option(v,v)));
+s.onchange=render;
+}
+document.getElementById("fPrice").oninput=render;
+
+function render(){
+const m=fMarka.value,f=fFuel.value,g=fGear.value,p=parseFloat(fPrice.value)||1e9;
+const box=document.getElementById("cars"); box.innerHTML="";
+cars.filter(c=>(!m||c.markam)&&(!f||c.fuelf)&&(!g||c.gear==g)&&c.usd<=p)
+.forEach(c=>{
+const d=document.createElement("div"); d.className="card";
+d.innerHTML=${c.photos[0]?<img src="${c.photos[0]}" loading="lazy">:""} &lt;div class="info"&gt;&lt;div class="price"&gt;${c.usd} $&lt;/div&gt; &lt;div&gt;${c.marka} ${c.model} ${c.year}</div>
+<div>${c.vol} л · ${c.fuel} · ${c.gear} · ${c.km} км</div></div>`;
+d.onclick=()=>show(c); box.appendChild(d);
+});
+}
+
+function show(c){
+list.style.display="none"; detail.style.display="block";
+detail.innerHTML=<button onclick="back()"&gt;← Назад&lt;/button&gt; &lt;h2&gt;${c.marka}  {c.year}</h2>
+<div class="price">  ·  {c.vol} л ·  {c.gear} · привід  {c.km} км</p>
+<div class="gallery">latex
+{c.photos.map(u=>`<img src="
+
+{u}" loading="lazy">).join("")}&lt;/div>;
+window.scrollTo(0,0);
+}
+function back(){detail.style.display="none";list.style.display="block"}
+</script>
+</body>
+</html>
